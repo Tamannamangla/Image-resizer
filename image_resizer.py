@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
-import os
+from io import BytesIO
 from pathlib import Path
 import sys
 from typing import Sequence
@@ -22,6 +22,15 @@ class ResizeStats:
     processed: int = 0
     skipped: int = 0
     failed: int = 0
+
+
+@dataclass(frozen=True)
+class ResizedImageResult:
+    """Metadata and bytes from resizing a single image."""
+
+    data: bytes
+    original_size: tuple[int, int]
+    resized_size: tuple[int, int]
 
 
 def resolve_app_root() -> Path:
@@ -51,22 +60,59 @@ def _prepare_for_save(img: Image.Image, target_ext: str) -> Image.Image:
     return transposed
 
 
+def _save_kwargs_for_ext(target_ext: str, quality: int) -> dict[str, object]:
+    """Build Pillow save keyword arguments for the target file extension."""
+    ext = target_ext.lower()
+    if ext in JPEG_EXTENSIONS or ext == ".webp":
+        return {"quality": quality, "optimize": True}
+    return {}
+
+
+def resize_image_bytes(
+    raw_bytes: bytes,
+    target_ext: str,
+    max_size: tuple[int, int] = (1200, 1200),
+    quality: int = 85,
+) -> ResizedImageResult:
+    """Resize raw image bytes and return resized bytes with original and final dimensions."""
+    ext = target_ext.lower()
+    if ext not in SUPPORTED_EXTENSIONS:
+        raise ValueError(f"Unsupported image extension: '{target_ext}'")
+
+    resampling = getattr(Image, "Resampling", Image).LANCZOS
+    with Image.open(BytesIO(raw_bytes)) as img:
+        prepared = _prepare_for_save(img, ext)
+        original_size = prepared.size
+        prepared.thumbnail(max_size, resample=resampling)
+        out = BytesIO()
+        pil_format = Image.registered_extensions().get(ext)
+        save_kwargs = _save_kwargs_for_ext(ext, quality)
+        if pil_format:
+            prepared.save(out, format=pil_format, **save_kwargs)
+        else:
+            prepared.save(out, **save_kwargs)
+        return ResizedImageResult(
+            data=out.getvalue(),
+            original_size=original_size,
+            resized_size=prepared.size,
+        )
+
+
 def resize_image(
     src_path: Path,
     dest_path: Path,
     max_size: tuple[int, int] = (1200, 1200),
     quality: int = 85,
-) -> None:
-    """Resize a single image in place within max_size bounds while preserving aspect ratio."""
-    resampling = getattr(Image, "Resampling", Image).LANCZOS
-    with Image.open(src_path) as img:
-        prepared = _prepare_for_save(img, dest_path.suffix)
-        prepared.thumbnail(max_size, resample=resampling)
-        save_kwargs: dict[str, object] = {}
-        if dest_path.suffix.lower() in JPEG_EXTENSIONS or dest_path.suffix.lower() == ".webp":
-            save_kwargs["quality"] = quality
-            save_kwargs["optimize"] = True
-        prepared.save(dest_path, **save_kwargs)
+) -> ResizedImageResult:
+    """Resize a single image file within max_size bounds while preserving aspect ratio."""
+    result = resize_image_bytes(
+        src_path.read_bytes(),
+        target_ext=dest_path.suffix,
+        max_size=max_size,
+        quality=quality,
+    )
+    dest_path.write_bytes(result.data)
+    return result
 
 
 def resize_directory(

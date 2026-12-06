@@ -1,15 +1,15 @@
 # Image Resizer
 
-A lightweight Python batch image resizer powered by **Pillow** and packagable as a standalone macOS `.app` with **PyInstaller**.
+A lightweight Python batch image resizer powered by **Pillow** with a local **Web UI** and optional standalone macOS `.app` packaging via **PyInstaller**.
 
 ## Features
 
+- **Web Frontend (`web_app.py`)**: Drag-and-drop multi-image uploader, size presets, quality/prefix controls, before/after comparison cards, and instant downloads
+- **CLI / Folder Mode (`image_resizer.py`)**: Batch-resizes `./input_images` → `./resized_images` or custom directories
 - Preserves aspect ratio using high-quality Lanczos resampling
-- Automatically applies EXIF orientation (`ImageOps.exif_transpose`) so phone photos don't rotate sideways
-- Safely handles RGBA/palette images when exporting to JPEG (composites onto a white background)
+- Automatically applies EXIF orientation (`ImageOps.exif_transpose`) so phone photos stay upright
+- Safely handles RGBA/palette images when exporting to JPEG
 - Supports `.jpg`, `.jpeg`, `.png`, `.webp`, `.bmp`, and `.tiff`
-- Skips non-image files and reports corrupt files without aborting the batch
-- Works both with zero-argument defaults (`./input_images` → `./resized_images`) and custom CLI flags
 
 ## Quick Start
 
@@ -19,15 +19,23 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
+### Run the Web Frontend
+
+```bash
+python web_app.py
+```
+
+Open `http://127.0.0.1:8765` in your browser.
+
+### Run via CLI
+
 Put your images in `input_images/` and run:
 
 ```bash
 python image_resizer.py
 ```
 
-Resized images are saved to `resized_images/` with the `resized_` prefix.
-
-## CLI Options
+Or pass custom options:
 
 ```bash
 python image_resizer.py \
@@ -37,15 +45,6 @@ python image_resizer.py \
   --quality 85 \
   --prefix resized_
 ```
-
-| Flag | Default | Description |
-| --- | --- | --- |
-| `-i`, `--input` | `./input_images` | Source folder of images |
-| `-o`, `--output` | `./resized_images` | Destination folder |
-| `-s`, `--max-size` | `1200` | Max width and height (px) |
-| `--max-width` / `--max-height` | `1200` | Separate max width/height (px) |
-| `-q`, `--quality` | `85` | JPEG/WebP output quality (`1–95`) |
-| `--prefix` | `resized_` | Output filename prefix |
 
 ## Run Tests
 

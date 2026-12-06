@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Image Resizer</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #273449;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --success: #22c55e;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 32px 20px 60px;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 24px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.85rem;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 36px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .dropzone strong {
+      color: var(--accent);
+    }
+
+    .dropzone p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 14px;
+      margin-top: 18px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .field input[type="number"],
+    .field input[type="text"] {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+      align-items: center;
+    }
+
+    .presets span {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-right: 4px;
+    }
+
+    .chip {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+
+    .chip:hover {
+      border-color: var(--accent);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .checkbox-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.9rem;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 10px;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #082f49;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 9px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    button.primary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 14px;
+      border-radius: 9px;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    #status {
+      margin-top: 12px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .results-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .card img {
+      width: 100%;
+      height: 170px;
+      object-fit: contain;
+      background: #0b1120;
+    }
+
+    .card-body {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.85rem;
+    }
+
+    .card-title {
+      font-weight: 600;
+      word-break: break-all;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: rgba(34, 197, 94, 0.16);
+      color: var(--success);
+      width: fit-content;
+    }
+
+    .error-text {
+      color: var(--danger);
+    }
+
+    .download-link {
+      margin-top: 6px;
+      display: inline-block;
+      text-align: center;
+      text-decoration: none;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--accent);
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-weight: 600;
+    }
+
+    .download-link:hover {
+      border-color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Image Resizer</h1>
+      <p class="subtitle">Drop images to batch-resize with aspect-ratio lock, EXIF orientation fix, and instant preview.</p>
+    </header>
+
+    <section class="panel">
+      <div id="dropzone" class="dropzone" tabindex="0">
+        <div><strong>Click to choose images</strong> or drag &amp; drop them here</div>
+        <p>Supports JPG, PNG, WebP, BMP, and TIFF</p>
+        <input id="fileInput" type="file" accept=".jpg,.jpeg,.png,.webp,.bmp,.tiff,.tif,image/*" multiple hidden />
+      </div>
+
+      <div class="presets">
+        <span>Presets:</span>
+        <button type="button" class="chip" data-w="1200" data-h="1200">1200 × 1200</button>
+        <button type="button" class="chip" data-w="1920" data-h="1080">1920 × 1080 (HD)</button>
+        <button type="button" class="chip" data-w="800" data-h="800">800 × 800</button>
+        <button type="button" class="chip" data-w="512" data-h="512">512 × 512</button>
+      </div>
+
+      <div class="controls">
+        <div class="field">
+          <label for="maxWidth">Max Width (px)</label>
+          <input id="maxWidth" type="number" min="1" value="1200" />
+        </div>
+        <div class="field">
+          <label for="maxHeight">Max Height (px)</label>
+          <input id="maxHeight" type="number" min="1" value="1200" />
+        </div>
+        <div class="field">
+          <label for="quality">Quality (1–95)</label>
+          <input id="quality" type="number" min="1" max="95" value="85" />
+        </div>
+        <div class="field">
+          <label for="prefix">Filename Prefix</label>
+          <input id="prefix" type="text" value="resized_" />
+        </div>
+      </div>
+
+      <div class="actions">
+        <label class="checkbox-label">
+          <input id="saveToFolder" type="checkbox" />
+          Also save to <code>resized_images/</code> folder
+        </label>
+        <div class="btn-group">
+          <button id="clearBtn" type="button" class="secondary">Clear</button>
+          <button id="resizeBtn" type="button" class="primary" disabled>Resize Images</button>
+        </div>
+      </div>
+      <div id="status">No images selected yet.</div>
+    </section>
+
+    <section id="results" class="results-grid"></section>
+  </div>
+
+  <script>
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const maxWidthEl = document.getElementById("maxWidth");
+    const maxHeightEl = document.getElementById("maxHeight");
+    const qualityEl = document.getElementById("quality");
+    const prefixEl = document.getElementById("prefix");
+    const saveToFolderEl = document.getElementById("saveToFolder");
+    const resizeBtn = document.getElementById("resizeBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const statusEl = document.getElementById("status");
+    const resultsEl = document.getElementById("results");
+
+    let selectedFiles = [];
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function setFiles(files) {
+      selectedFiles = Array.from(files);
+      resizeBtn.disabled = selectedFiles.length === 0;
+      statusEl.textContent = selectedFiles.length
+        ? `${selectedFiles.length} file(s) ready: ${selectedFiles.map((f) => f.name).join(", ")}`
+        : "No images selected yet.";
+    }
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") fileInput.click();
+    });
+    fileInput.addEventListener("change", (e) => setFiles(e.target.files));
+
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files.length) setFiles(e.dataTransfer.files);
+    });
+
+    document.querySelectorAll(".chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        maxWidthEl.value = chip.dataset.w;
+        maxHeightEl.value = chip.dataset.h;
+      });
+    });
+
+    clearBtn.addEventListener("click", () => {
+      fileInput.value = "";
+      resultsEl.innerHTML = "";
+      setFiles([]);
+    });
+
+    function readAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve({ name: file.name, dataUrl: reader.result });
+        reader.onerror = () => reject(new Error(`Failed to read ${file.name}`));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    resizeBtn.addEventListener("click", async () => {
+      if (!selectedFiles.length) return;
+      resizeBtn.disabled = true;
+      statusEl.textContent = `Resizing ${selectedFiles.length} image(s)...`;
+      resultsEl.innerHTML = "";
+
+      try {
+        const encoded = await Promise.all(selectedFiles.map(readAsDataUrl));
+        const res = await fetch("/api/resize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            images: encoded,
+            maxWidth: Number(maxWidthEl.value),
+            maxHeight: Number(maxHeightEl.value),
+            quality: Number(qualityEl.value),
+            prefix: prefixEl.value,
+            saveToFolder: saveToFolderEl.checked,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Resize request failed");
+
+        let okCount = 0;
+        for (const item of data.results) {
+          const card = document.createElement("div");
+          card.className = "card";
+          if (item.error) {
+            card.innerHTML = `
+              <div class="card-body">
+                <div class="card-title">${item.name}</div>
+                <div class="error-text">${item.error}</div>
+              </div>`;
+          } else {
+            okCount += 1;
+            const savedPct = item.originalBytes > 0
+              ? Math.round((1 - item.resizedBytes / item.originalBytes) * 100)
+              : 0;
+            const badgeText = savedPct >= 0 ? `${savedPct}% smaller` : `${Math.abs(savedPct)}% larger`;
+            card.innerHTML = `
+              <img src="${item.dataUrl}" alt="${item.outputName}" />
+              <div class="card-body">
+                <div class="card-title">${item.outputName}</div>
+                <div>${item.originalWidth}×${item.originalHeight} → <strong>${item.width}×${item.height}</strong></div>
+                <div>${formatBytes(item.originalBytes)} → <strong>${formatBytes(item.resizedBytes)}</strong></div>
+                <span class="badge">${badgeText}</span>
+                <a class="download-link" href="${item.dataUrl}" download="${item.outputName}">Download</a>
+              </div>`;
+          }
+          resultsEl.appendChild(card);
+        }
+        statusEl.textContent = `Done! Resized ${okCount} of ${data.results.length} file(s).`;
+      } catch (err) {
+        statusEl.textContent = `Error: ${err.message}`;
+      } finally {
+        resizeBtn.disabled = selectedFiles.length === 0;
+      }
+    });
+  </script>
+</body>
+</html>
