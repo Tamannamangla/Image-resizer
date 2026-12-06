@@ -1,4 +1,4 @@
-"""Unit tests for image_resizer and web_app."""
+"""Unit tests for image_resizer, web_app, and app entrypoint."""
 
 import base64
 from io import BytesIO
@@ -13,6 +13,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 
 from PIL import Image
 
+import app as app_entrypoint
 import image_resizer
 import web_app
 
@@ -86,7 +87,7 @@ class TestImageResizer(unittest.TestCase):
 
 
 class TestWebApp(unittest.TestCase):
-    """Tests for the web UI HTTP server and /api/resize endpoint."""
+    """Tests for the HTTP server, /api/resize endpoint, and WSGI app entrypoint."""
 
     def test_serves_ui_and_resizes_uploaded_image(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -135,6 +136,46 @@ class TestWebApp(unittest.TestCase):
             finally:
                 server.shutdown()
                 server.server_close()
+
+    def test_wsgi_app_entrypoint_routes_and_resizes(self) -> None:
+        captured: list[tuple[str, list[tuple[str, str]]]] = []
+
+        def start_response(status: str, headers: list[tuple[str, str]]) -> None:
+            captured.append((status, headers))
+
+        body = b"".join(app_entrypoint.app({"REQUEST_METHOD": "GET", "PATH_INFO": "/"}, start_response))
+        self.assertTrue(captured[0][0].startswith("200 "))
+        self.assertIn(b"Image Resizer", body)
+
+        captured.clear()
+        buf = BytesIO()
+        Image.new("RGB", (1000, 500), (10, 20, 30)).save(buf, format="PNG")
+        payload = json.dumps(
+            {
+                "images": [
+                    {
+                        "name": "wsgi.png",
+                        "dataUrl": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii"),
+                    }
+                ],
+                "maxWidth": 500,
+                "maxHeight": 500,
+            }
+        ).encode("utf-8")
+        resp_bytes = b"".join(
+            app_entrypoint.app(
+                {
+                    "REQUEST_METHOD": "POST",
+                    "PATH_INFO": "/api/resize",
+                    "CONTENT_LENGTH": str(len(payload)),
+                    "wsgi.input": BytesIO(payload),
+                },
+                start_response,
+            )
+        )
+        self.assertTrue(captured[0][0].startswith("200 "))
+        result = json.loads(resp_bytes.decode("utf-8"))["results"][0]
+        self.assertEqual((result["width"], result["height"]), (500, 250))
 
 
 if __name__ == "__main__":

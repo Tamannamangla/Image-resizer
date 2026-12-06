@@ -1,4 +1,4 @@
-"""Lightweight local web frontend server for the batch image resizer."""
+"""Lightweight local web frontend and WSGI server for the batch image resizer."""
 
 from __future__ import annotations
 
@@ -8,8 +8,9 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
+import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Iterable
 
 import image_resizer
 
@@ -94,6 +95,61 @@ def process_resize_payload(
     return {"results": results}
 
 
+def handle_request(
+    method: str,
+    path: str,
+    body: bytes = b"",
+    output_dir: Path | None = None,
+) -> tuple[HTTPStatus, str, bytes]:
+    """Route a GET/POST HTTP request and return (status, content_type, body_bytes)."""
+    clean_path = path.split("?", 1)[0]
+
+    if method == "GET" and clean_path in ("/", "/index.html"):
+        return HTTPStatus.OK, "text/html; charset=utf-8", (WEB_DIR / "index.html").read_bytes()
+
+    if method == "GET" and clean_path == "/api/health":
+        return HTTPStatus.OK, "application/json; charset=utf-8", json.dumps({"status": "ok"}).encode("utf-8")
+
+    if method == "POST" and clean_path == "/api/resize":
+        if not body or len(body) > MAX_REQUEST_BYTES:
+            err = json.dumps({"error": "Invalid or oversized request body"}).encode("utf-8")
+            return HTTPStatus.BAD_REQUEST, "application/json; charset=utf-8", err
+        try:
+            payload = json.loads(body.decode("utf-8"))
+            response = process_resize_payload(payload, output_dir=output_dir)
+            return HTTPStatus.OK, "application/json; charset=utf-8", json.dumps(response).encode("utf-8")
+        except (json.JSONDecodeError, ValueError) as exc:
+            err = json.dumps({"error": str(exc)}).encode("utf-8")
+            return HTTPStatus.BAD_REQUEST, "application/json; charset=utf-8", err
+
+    not_found = json.dumps({"error": "Not found"}).encode("utf-8")
+    return HTTPStatus.NOT_FOUND, "application/json; charset=utf-8", not_found
+
+
+def wsgi_app(
+    environ: dict[str, Any],
+    start_response: Callable[[str, list[tuple[str, str]]], Any],
+) -> Iterable[bytes]:
+    """PEP 3333 WSGI entrypoint for Vercel, Gunicorn, Render, and Railway."""
+    method = str(environ.get("REQUEST_METHOD", "GET")).upper()
+    path = str(environ.get("PATH_INFO", "/"))
+    raw_len = environ.get("CONTENT_LENGTH") or "0"
+    content_length = int(raw_len) if str(raw_len).isdigit() else 0
+    if content_length > MAX_REQUEST_BYTES:
+        status = HTTPStatus.BAD_REQUEST
+        content_type = "application/json; charset=utf-8"
+        resp_body = json.dumps({"error": "Request body too large"}).encode("utf-8")
+    else:
+        body = environ["wsgi.input"].read(content_length) if content_length > 0 else b""
+        status, content_type, resp_body = handle_request(method, path, body=body)
+
+    start_response(
+        f"{status.value} {status.phrase}",
+        [("Content-Type", content_type), ("Content-Length", str(len(resp_body)))],
+    )
+    return [resp_body]
+
+
 class ResizerRequestHandler(BaseHTTPRequestHandler):
     """HTTP handler serving the web UI and /api/resize endpoint."""
 
@@ -102,47 +158,26 @@ class ResizerRequestHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: object) -> None:  # noqa: A003
         """Suppress noisy default HTTP access logs during tests."""
 
-    def _send_json(self, status: HTTPStatus, body: dict[str, Any]) -> None:
-        encoded = json.dumps(body).encode("utf-8")
+    def _write_response(self, status: HTTPStatus, content_type: str, body: bytes) -> None:
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(encoded)))
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(encoded)
+        self.wfile.write(body)
 
     def do_GET(self) -> None:  # noqa: N802
-        if self.path in ("/", "/index.html"):
-            index_path = WEB_DIR / "index.html"
-            content = index_path.read_bytes()
-            self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(content)))
-            self.end_headers()
-            self.wfile.write(content)
-            return
-
-        if self.path == "/api/health":
-            self._send_json(HTTPStatus.OK, {"status": "ok"})
-            return
-
-        self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+        status, content_type, body = handle_request("GET", self.path, output_dir=self.output_dir)
+        self._write_response(status, content_type, body)
 
     def do_POST(self) -> None:  # noqa: N802
-        if self.path != "/api/resize":
-            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
-            return
-
         content_length = int(self.headers.get("Content-Length", "0"))
         if content_length <= 0 or content_length > MAX_REQUEST_BYTES:
-            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid or oversized request body"})
+            err = json.dumps({"error": "Invalid or oversized request body"}).encode("utf-8")
+            self._write_response(HTTPStatus.BAD_REQUEST, "application/json; charset=utf-8", err)
             return
-
-        try:
-            payload = json.loads(self.rfile.read(content_length).decode("utf-8"))
-            response = process_resize_payload(payload, output_dir=self.output_dir)
-            self._send_json(HTTPStatus.OK, response)
-        except (json.JSONDecodeError, ValueError) as exc:
-            self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+        body = self.rfile.read(content_length)
+        status, content_type, resp_body = handle_request("POST", self.path, body=body, output_dir=self.output_dir)
+        self._write_response(status, content_type, resp_body)
 
 
 def create_server(host: str = "127.0.0.1", port: int = 8765, output_dir: Path | None = None) -> ThreadingHTTPServer:
@@ -156,10 +191,13 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, output_dir: Path | 
 
 
 def main() -> None:
-    """Start the local web UI server."""
+    """Start the local or cloud-bound HTTP server."""
+    default_host = os.environ.get("HOST") or ("0.0.0.0" if "PORT" in os.environ else "127.0.0.1")
+    default_port = int(os.environ.get("PORT", "8765"))
+
     parser = argparse.ArgumentParser(description="Run the Image Resizer web frontend.")
-    parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
-    parser.add_argument("--port", type=int, default=8765, help="Bind port (default: 8765)")
+    parser.add_argument("--host", default=default_host, help=f"Bind host (default: {default_host})")
+    parser.add_argument("--port", type=int, default=default_port, help=f"Bind port (default: {default_port})")
     args = parser.parse_args()
 
     server = create_server(host=args.host, port=args.port)
