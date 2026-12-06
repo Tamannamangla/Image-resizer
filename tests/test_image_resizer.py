@@ -13,6 +13,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 
 from PIL import Image
 
+import api.index as vercel_entrypoint
 import app as app_entrypoint
 import image_resizer
 import web_app
@@ -143,6 +144,11 @@ class TestWebApp(unittest.TestCase):
         def start_response(status: str, headers: list[tuple[str, str]]) -> None:
             captured.append((status, headers))
 
+        body = b"".join(vercel_entrypoint.app({"REQUEST_METHOD": "GET", "PATH_INFO": "/api/index"}, start_response))
+        self.assertTrue(captured[0][0].startswith("200 "))
+        self.assertIn(b"Image Resizer", body)
+
+        captured.clear()
         body = b"".join(app_entrypoint.app({"REQUEST_METHOD": "GET", "PATH_INFO": "/"}, start_response))
         self.assertTrue(captured[0][0].startswith("200 "))
         self.assertIn(b"Image Resizer", body)

@@ -104,13 +104,13 @@ def handle_request(
     """Route a GET/POST HTTP request and return (status, content_type, body_bytes)."""
     clean_path = path.split("?", 1)[0]
 
-    if method == "GET" and clean_path in ("/", "/index.html"):
+    if method == "GET" and clean_path in ("/", "/index.html", "/api/index", "/api/index.py"):
         return HTTPStatus.OK, "text/html; charset=utf-8", (WEB_DIR / "index.html").read_bytes()
 
     if method == "GET" and clean_path == "/api/health":
         return HTTPStatus.OK, "application/json; charset=utf-8", json.dumps({"status": "ok"}).encode("utf-8")
 
-    if method == "POST" and clean_path == "/api/resize":
+    if method == "POST" and clean_path in ("/api/resize", "/api/index", "/api/index.py"):
         if not body or len(body) > MAX_REQUEST_BYTES:
             err = json.dumps({"error": "Invalid or oversized request body"}).encode("utf-8")
             return HTTPStatus.BAD_REQUEST, "application/json; charset=utf-8", err
